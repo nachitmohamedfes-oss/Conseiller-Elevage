@@ -80,5 +80,48 @@ window.charger=async()=>{
  }
 };
 })();
+(function(){
+const base=window.charger, K="vu_";
+const e=(t,x,p)=>{const n=document.createElement(t);if(x!=null)n.textContent=x;if(p)p.appendChild(n);return n;};
+const btn=(t,fn,p)=>{const b=e("button",t,p);b.type="button";b.style.cssText="width:auto;margin:4px 4px 0 0;padding:8px 10px;font-size:13px";b.onclick=fn;return b;};
+const fr=d=>d?String(d).split("-").reverse().join("/"):"";
+async function detail(f){
+ const o=e("div",null,document.body);o.id="vue-det";o.style.cssText="position:fixed;inset:0;z-index:50;background:#fff;color:#000;overflow:auto;padding:14px";
+ btn("✕ Fermer",()=>o.remove(),o);e("h3",f.nom||f.email,o);const z=e("div","Chargement…",o);
+ try{
+  const q=await Fi.getDocs(Fi.collection(db,"farms",f.id,"kv")),D={};q.forEach(d=>D[d.id]=d.data().v);
+  const g=k=>{try{return JSON.parse(D["ferme_badr_"+k]||"[]");}catch(x){return[];}};
+  const A=g("animaux"),P=g("pesees"),S=g("sante"),L=g("luttes"),V=g("finances");
+  z.textContent="";
+  const liste=(titre,l,p)=>{const d=e("details",null,p);d.style.margin="6px 0";e("summary",titre+" ("+l.length+")",d).style.fontWeight="700";l.slice(0,300).forEach(x=>e("div",x,d).style.padding="3px 0");if(l.length>300)e("div","…",d);return d;};
+  const zone=e("div",null,null), act=n=>{
+   zone.textContent="";const min=new Date(Date.now()-n*864e5).toLocaleDateString("sv");
+   const r=(l,date,txt)=>l.filter(x=>date(x)>=min).sort((a,b)=>date(b).localeCompare(date(a))).map(x=>fr(date(x))+" · "+txt(x));
+   e("p","Activité des "+n+" derniers jours",zone).style.fontWeight="700";
+   liste("Pesées",r(P,x=>x.date||"",x=>x.boucle+" : "+x.poids+" kg"),zone);
+   liste("Soins",r(S,x=>x.date||"",x=>x.boucle+" : "+x.type+" "+(x.produit||"")),zone);
+   liste("Luttes",r(L,x=>x.date||"",x=>x.brebis+" × "+x.belier+" "+(x.lot||"")),zone);
+   liste("Mises bas",r(L,x=>x.dateAgn||"",x=>x.brebis+" : "+(x.nbAgn||"?")+" agneau(x)"),zone);
+   liste("Ventes et dépenses",r(V,x=>x.date||"",x=>x.type+" "+x.categorie+" : "+x.montant+" DH"),zone);
+  };
+  btn("7 jours",()=>act(7),z);btn("30 jours",()=>act(30),z);z.appendChild(zone);act(7);
+  e("p","Pas encore fait",z).style.fontWeight="700";
+  const il30=new Date(Date.now()-30*864e5).toLocaleDateString("sv"),auj=new Date().toLocaleDateString("sv"),pese=new Set(P.filter(x=>x.date>=il30).map(x=>x.boucle));
+  liste("Non pesés depuis 30 jours",A.filter(a=>!pese.has(a.boucle)).map(a=>a.boucle+" · "+a.categorie),z);
+  liste("Rappels de soins dépassés",S.filter(x=>x.rappel&&x.rappel<auj&&!x.fait).map(x=>fr(x.rappel)+" · "+x.boucle+" "+x.type),z);
+  liste("Mises bas dépassées (lutte + 150 j)",L.filter(x=>(x.statut==="En attente"||x.statut==="Gestante")&&x.date&&Date.parse(x.date)+150*864e5<Date.now()).map(x=>x.brebis+" · lutte du "+fr(x.date)),z);
+  liste("Fiches incomplètes",A.filter(a=>!a.race||!(a.naissance||a.dents)).map(a=>a.boucle+" · "+[!a.race&&"race",!(a.naissance||a.dents)&&"âge"].filter(Boolean).join(", ")),z);
+  e("p","Depuis ma dernière visite",z).style.fontWeight="700";
+  const now={};A.forEach(a=>now[a.boucle]=JSON.stringify(a));let vu=null;try{vu=JSON.parse(localStorage.getItem(K+f.id));}catch(x){}
+  if(!vu)e("div","Touchez « Marquer comme vu » pour commencer la comparaison.",z);
+  else{liste("Ajoutés",Object.keys(now).filter(b=>!(b in vu)),z);liste("Retirés",Object.keys(vu).filter(b=>!(b in now)),z);liste("Modifiés",Object.keys(now).filter(b=>b in vu&&vu[b]!==now[b]),z);}
+  btn("✔ Marquer comme vu",()=>{try{localStorage.setItem(K+f.id,JSON.stringify(now));alert("Enregistré");}catch(x){alert("Impossible sur cet appareil");}},z);
+  e("p","Effectif : "+A.length,z).style.fontWeight="700";
+  const s=e("input",null,z);s.placeholder="Numéro de boucle";s.inputMode="numeric";const res=e("div",null,z);
+  s.oninput=()=>{res.textContent="";if(!s.value)return;A.filter(a=>String(a.boucle).includes(s.value)).slice(0,20).forEach(a=>{const w=P.filter(x=>x.boucle===a.boucle).sort((x,y)=>y.date.localeCompare(x.date))[0];e("div",a.boucle+" · "+a.categorie+" · "+(a.race||"race ?")+" · "+(a.naissance?fr(a.naissance):a.dents||"âge ?")+(w?" · "+w.poids+" kg":""),res).style.padding="4px 0";});};
+ }catch(x){z.textContent="Lecture impossible : "+(x.code||x.message);}
+}
+window.charger=async()=>{await base();const c=document.getElementById("liste").children;for(let i=0;i<fermes.length;i++){const f=fermes[i];if(c[i])btn("📋 Voir le détail",()=>detail(f),c[i]);}};
+})();
 init().catch(e => { $("msg").textContent = "Hors connexion ou erreur : " + (e.code || e.message); });
 </script></body></html>
