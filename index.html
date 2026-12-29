@@ -123,5 +123,42 @@ async function detail(f){
 }
 window.charger=async()=>{await base();const c=document.getElementById("liste").children;for(let i=0;i<fermes.length;i++){const f=fermes[i];if(c[i])btn("📋 Voir le détail",()=>detail(f),c[i]);}};
 })();
+(function(){
+const base=window.charger;
+const e=(t,x,p)=>{const n=document.createElement(t);if(x!=null)n.textContent=x;if(p)p.appendChild(n);return n;};
+const btn=(t,fn,p)=>{const b=e("button",t,p);b.type="button";b.style.cssText="width:auto;margin:4px 4px 0 0;padding:8px 10px;font-size:13px";b.onclick=fn;return b;};
+const fr=d=>String(d).split("-").reverse().join("/");
+const champ=(tag,label,p)=>{e("div",label,p).style.margin="10px 0 4px";const n=e(tag,null,p);n.style.cssText="width:100%;box-sizing:border-box;padding:10px;font-size:15px";return n;};
+async function ration(f){
+ const o=e("div",null,document.body);o.id="vue-rat";o.style.cssText="position:fixed;inset:0;z-index:50;background:#fff;color:#000;overflow:auto;padding:14px";
+ btn("✕ Fermer",()=>o.remove(),o);e("h3","Ration pour "+(f.nom||f.email),o);
+ const et=champ("select","Étape",o);["Entretien","Flushing","Début de gestation","Fin de gestation","Allaitement","Sevrage","Autre"].forEach(x=>e("option",x,et));
+ const au=champ("input","Précision (lot, ou nom de l’étape)",o);
+ const d=champ("input","Date de début",o);d.type="date";d.value=new Date().toLocaleDateString("sv");
+ const fi=champ("input","PDF de la ration (700 Ko maximum)",o);fi.type="file";fi.accept="application/pdf";
+ const col=Fi.collection(db,"rations",f.id,"envois");
+ const env=btn("📤 Envoyer",async()=>{
+  const x=fi.files[0];if(!x)return alert("Choisissez le PDF");if(!d.value)return alert("Choisissez la date");
+  if(x.size>700*1024)return alert("PDF trop lourd : "+Math.round(x.size/1024)+" Ko (700 maximum)");
+  if(et.value==="Autre"&&!au.value.trim())return alert("Écrivez le nom de l’étape");
+  const etape=et.value==="Autre"?au.value.trim():et.value+(au.value.trim()?" · "+au.value.trim():"");
+  env.disabled=true;
+  try{const pdf=await new Promise((ok,ko)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=ko;r.readAsDataURL(x);});
+   await Fi.addDoc(col,{etape:etape,debut:d.value,nom:x.name,pdf:pdf,t:Date.now(),vu:0});alert("Ration envoyée");fi.value="";await liste();
+  }catch(err){alert("Envoi impossible : "+(err.code||err.message));}
+  env.disabled=false;
+ },o);
+ e("h4","Rations envoyées",o);const z=e("div","Chargement…",o);
+ async function liste(){
+  try{const q=await Fi.getDocs(col),l=[];q.forEach(x=>l.push({id:x.id,...x.data()}));l.sort((a,b)=>b.debut.localeCompare(a.debut));
+   z.textContent=l.length?"":"Aucune.";
+   l.forEach(r=>{const c=e("div",null,z);c.style.cssText="border-top:1px solid #ddd;padding:8px 0";e("div",fr(r.debut)+" · "+r.etape,c);e("div",r.vu?"✅ vue par le client le "+new Date(r.vu).toLocaleDateString("fr-FR"):"⏳ pas encore vue",c);
+    btn("Supprimer",async()=>{if(!confirm("Supprimer cette ration ?"))return;try{await Fi.deleteDoc(Fi.doc(db,"rations",f.id,"envois",r.id));await liste();}catch(err){alert(err.code||err.message);}},c);});
+  }catch(err){z.textContent="Lecture impossible : "+(err.code||err.message);}
+ }
+ await liste();
+}
+window.charger=async()=>{await base();const c=document.getElementById("liste").children;for(let i=0;i<fermes.length;i++){const f=fermes[i];if(c[i])btn("🌾 Envoyer une ration",()=>ration(f),c[i]);}};
+})();
 init().catch(e => { $("msg").textContent = "Hors connexion ou erreur : " + (e.code || e.message); });
 </script></body></html>
