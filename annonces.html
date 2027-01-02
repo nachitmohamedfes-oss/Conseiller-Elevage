@@ -1,0 +1,25 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Annonces à valider</title>
+<script src="config.js"></script>
+<style>body{font:16px system-ui;margin:14px;background:#f5f3ec}div.c{background:#fff;border-radius:12px;padding:12px;margin:10px 0}img{max-width:100%}button{padding:10px 14px;margin:6px 6px 0 0}</style></head><body>
+<h3>Annonces du marché</h3><div id="l">Chargement…</div>
+<script type="module">
+const B="https://www.gstatic.com/firebasejs/10.12.2/",l=document.getElementById("l");
+const [A,Au,Fi]=await Promise.all([import(B+"firebase-app.js"),import(B+"firebase-auth.js"),import(B+"firebase-firestore.js")]);
+const app=A.initializeApp(window.FB_CONFIG,"conseiller-elevage"),auth=Au.getAuth(app),db=Fi.getFirestore(app);
+const el=(t,x,p)=>{const n=document.createElement(t);if(x!=null)n.textContent=x;p.appendChild(n);return n;};
+async function voir(){
+ try{
+  const q=await Fi.getDocs(Fi.collection(db,"annonces")),L=[];q.forEach(d=>L.push({id:d.id,...d.data()}));
+  L.sort((a,b)=>(b.statut==="attente")-(a.statut==="attente")||b.t-a.t);l.textContent=L.length?"":"Aucune annonce.";
+  L.forEach(a=>{const c=el("div",null,l);c.className="c";const d=Fi.doc(db,"annonces",a.id);
+   if(/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(a.photo))el("img",null,c).src=a.photo;
+   el("div",(a.type==="achat"?"Cherche : ":"Vend : ")+a.titre,c);el("div",a.detail,c);el("div",a.prix+" DH · "+a.ville+" · "+a.tel,c);
+   el("b",a.statut==="publiee"&&a.exp<Date.now()?"expirée":a.statut,c);el("br",null,c);
+   const btn=(t,f)=>el("button",t,c).onclick=async()=>{try{await f();voir();}catch(e){alert(e.code||e.message);}};
+   if(a.statut==="attente")btn("✅ Valider (15 jours)",()=>Fi.updateDoc(d,{statut:"publiee",exp:Date.now()+15*864e5}));
+   btn("🗑 Supprimer",async()=>{if(confirm("Supprimer ?"))await Fi.deleteDoc(d);});
+  });
+ }catch(e){l.textContent="Erreur : "+(e.code||e.message);}
+}
+Au.onAuthStateChanged(auth,u=>{if(u)voir();else l.textContent="Connectez-vous d’abord dans Conseiller Élevage, puis rouvrez cette page.";});
+</script></body></html>
